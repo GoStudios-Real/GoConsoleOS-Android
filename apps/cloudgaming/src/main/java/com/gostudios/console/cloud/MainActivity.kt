@@ -21,9 +21,16 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             GoConsoleTheme {
-                CloudGamingApp()
+                CloudGamingApp(deepLink = intent?.data)
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // Re-create so the deep link is handled from a clean state
+        recreate()
     }
 }
 
@@ -35,7 +42,7 @@ enum class Screen {
 }
 
 @Composable
-fun CloudGamingApp() {
+fun CloudGamingApp(deepLink: android.net.Uri? = null) {
     val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
     DisposableEffect(Unit) { onDispose { scope.cancel() } }
 
@@ -49,12 +56,28 @@ fun CloudGamingApp() {
     var games by remember { mutableStateOf<List<GameInfo>>(emptyList()) }
     var isLoadingGames by remember { mutableStateOf(false) }
     var gameError by remember { mutableStateOf<String?>(null) }
-    var isConnectingCloud by remember { mutableStateOf(false) }
-    var cloudError by remember { mutableStateOf<String?>(null) }
+    var isConnectingCode by remember { mutableStateOf(false) }
+    var codeError by remember { mutableStateOf<String?>(null) }
+    var connectHost by remember { mutableStateOf("") }
+    var pairingCode by remember { mutableStateOf("") }
+    var candidateHost by remember { mutableStateOf<ConsoleHost?>(null) }
 
     DisposableEffect(Unit) {
         onDispose {
             connection.stopDiscovery()
+        }
+    }
+
+    // Auto-start scanning on launch (D-pad / remote friendly entry for TVs)
+    LaunchedEffect(Unit) {
+        isScanning = true
+        foundConsoles = emptyList()
+        connection.startDiscovery { host ->
+            foundConsoles = foundConsoles.filter { it.id != host.id } + host
+            if (connectHost.isBlank()) {
+                connectHost = host.address
+                candidateHost = host
+            }
         }
     }
 
@@ -76,6 +99,10 @@ fun CloudGamingApp() {
         foundConsoles = emptyList()
         connection.startDiscovery { host ->
             foundConsoles = foundConsoles.filter { it.id != host.id } + host
+            if (connectHost.isBlank()) {
+                connectHost = host.address
+                candidateHost = host
+            }
         }
     }
 
@@ -85,26 +112,65 @@ fun CloudGamingApp() {
     }
 
     fun connectToConsole(host: ConsoleHost) {
+        // Pre-fill the pairing card with this console - the user enters the
+        // 6-character code shown on the console screen.
         stopScanning()
-        selectedConsole = host
-        connection.connect(host)
-        currentScreen = Screen.LIBRARY
-        loadGames()
+        candidateHost = host
+        connectHost = host.address
+        codeError = null
     }
 
-    fun connectToCloud() {
-        isConnectingCloud = true
-        cloudError = null
+    fun connectWithCode() {
+        val host = candidateHost?.takeIf { it.address == connectHost }
+            ?: ConsoleHost(
+                id = connectHost.ifBlank { "manual" },
+                name = connectHost.ifBlank { "Console" },
+                address = connectHost.trim(),
+                apiPort = 39210,
+            )
+        if (host.address.isBlank()) {
+            codeError = "Enter the console's IP address (it fills in automatically when a console is found)."
+            return
+        }
+        if (pairingCode.trim().length != 6) {
+            codeError = "The pairing code is 6 characters."
+            return
+        }
+        isConnectingCode = true
+        codeError = null
         scope.launch {
-            val success = connection.connectToCloud()
-            isConnectingCloud = false
+            val success = connection.verifyPairingCode(host, pairingCode)
+            isConnectingCode = false
             if (success) {
-                selectedConsole = null
-                currentScreen = Screen.DASHBOARD
+                stopScanning()
+                selectedConsole = host
+                connection.connect(host)
+                currentScreen = Screen.LIBRARY
+                loadGames()
             } else {
-                cloudError = "Could not connect to cloud server."
+                codeError = "Could not verify the code. Make sure it matches the one on the console and has not expired."
             }
         }
+    }
+
+    // Handle goconsoleos://connect?host=..&http=..&link=..&code=.. (QR scan / deep link)
+    LaunchedEffect(deepLink) {
+        val uri = deepLink ?: return@LaunchedEffect
+        if (uri.scheme != "goconsoleos" || uri.host != "connect") return@LaunchedEffect
+        val hostParam = uri.getQueryParameter("host") ?: return@LaunchedEffect
+        val httpParam = uri.getQueryParameter("http")?.toIntOrNull() ?: 39210
+        val linkParam = uri.getQueryParameter("link")?.toIntOrNull() ?: 39101
+        val codeParam = uri.getQueryParameter("code") ?: ""
+        candidateHost = ConsoleHost(
+            id = hostParam,
+            name = "GoConsoleOS",
+            address = hostParam,
+            port = linkParam,
+            apiPort = httpParam,
+        )
+        connectHost = hostParam
+        pairingCode = codeParam.uppercase()
+        if (codeParam.isNotBlank()) connectWithCode()
     }
 
     fun launchGame(game: GameInfo) {
@@ -149,9 +215,16 @@ fun CloudGamingApp() {
                     if (isScanning) stopScanning() else startScanning()
                 },
                 onConnect = ::connectToConsole,
-                onConnectCloud = ::connectToCloud,
-                isConnectingCloud = isConnectingCloud,
-                cloudError = cloudError,
+                connectHost = connectHost,
+                onConnectHostChange = {
+                    connectHost = it
+                    candidateHost = null
+                },
+                pairingCode = pairingCode,
+                onPairingCodeChange = { pairingCode = it },
+                onConnectWithCode = ::connectWithCode,
+                isConnectingCode = isConnectingCode,
+                codeError = codeError,
             )
 
             Screen.LIBRARY -> GameLibraryScreen(
@@ -162,6 +235,7 @@ fun CloudGamingApp() {
                 onBack = ::navigateBack,
                 onGameLaunch = ::launchGame,
                 onRefresh = ::loadGames,
+                onOpenDashboard = { currentScreen = Screen.DASHBOARD },
             )
 
             Screen.STREAM -> StreamScreen(
@@ -172,8 +246,8 @@ fun CloudGamingApp() {
 
             Screen.DASHBOARD -> DashboardScreen(
                 dashboardUrl = connection.getDashboardUrl(),
-                consoleName = connection.cloudServer?.name ?: "Console",
-                onBack = ::navigateBack,
+                consoleName = selectedConsole?.name ?: "Console",
+                onBack = { currentScreen = Screen.LIBRARY },
                 onLaunchGame = ::launchGame,
             )
         }

@@ -1,6 +1,7 @@
 package com.gostudios.console.cloud
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,9 +30,13 @@ fun DiscoveryScreen(
     isScanning: Boolean,
     onScanToggle: () -> Unit,
     onConnect: (ConsoleHost) -> Unit,
-    onConnectCloud: () -> Unit,
-    isConnectingCloud: Boolean,
-    cloudError: String?,
+    connectHost: String,
+    onConnectHostChange: (String) -> Unit,
+    pairingCode: String,
+    onPairingCodeChange: (String) -> Unit,
+    onConnectWithCode: () -> Unit,
+    isConnectingCode: Boolean,
+    codeError: String?,
 ) {
     Column(
         modifier = Modifier
@@ -62,56 +67,86 @@ fun DiscoveryScreen(
             ),
             shape = RoundedCornerShape(16.dp),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = Icons.Default.Cloud,
-                    contentDescription = null,
-                    modifier = Modifier.size(40.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(modifier = Modifier.width(16.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Online Mode",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    )
-                    Text(
-                        text = "Connect to your console via cloud",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Button(
-                    onClick = onConnectCloud,
-                    enabled = !isConnectingCloud,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                    ),
-                    shape = RoundedCornerShape(12.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (isConnectingCloud) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            strokeWidth = 2.dp,
+                    Icon(
+                        imageVector = Icons.Default.Cloud,
+                        contentDescription = null,
+                        modifier = Modifier.size(40.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Connect to Console",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         )
-                    } else {
-                        Text("Connect")
+                        Text(
+                            text = "Enter the 6-character code shown on the console's Remote Play screen (or scan the QR code with your phone camera)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-            }
-            if (cloudError != null) {
-                Text(
-                    text = cloudError,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = connectHost,
+                    onValueChange = onConnectHostChange,
+                    label = { Text("Console IP (auto-filled from scan)") },
+                    placeholder = { Text("192.168.0.xx") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = pairingCode,
+                        onValueChange = { onPairingCodeChange(it.uppercase().take(6)) },
+                        label = { Text("Pairing code") },
+                        placeholder = { Text("ABC123") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Button(
+                        onClick = onConnectWithCode,
+                        enabled = !isConnectingCode && pairingCode.length == 6,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        if (isConnectingCode) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Text("Connect")
+                        }
+                    }
+                }
+                if (codeError != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = codeError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
 
@@ -200,7 +235,7 @@ fun DiscoveryScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Use Online Mode above or press Scan to search\nfor consoles on your local network.",
+                        text = "Enter the 6-character code shown on your console above,\nor press Scan to search your local network.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         textAlign = TextAlign.Center,
@@ -222,8 +257,12 @@ fun DiscoveryScreen(
 
 @Composable
 private fun ConsoleCard(console: ConsoleHost, onConnect: () -> Unit) {
+    val (focusSource, focusRing) = rememberFocusRing()
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(focusRing)
+            .clickable(interactionSource = focusSource, indication = null, onClick = onConnect),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
         ),
@@ -285,7 +324,7 @@ private fun ConsoleCard(console: ConsoleHost, onConnect: () -> Unit) {
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Connect")
+                Text("Select")
             }
         }
     }

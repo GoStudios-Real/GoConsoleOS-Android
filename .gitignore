@@ -12,3 +12,5 @@ captures/
 .cxx/
 *.apk
 !apps/portable/build/outputs/apk/debug/*.apk
+# Prebuilt Google TV Streamer / Android TV APKs
+!dist/*.apk

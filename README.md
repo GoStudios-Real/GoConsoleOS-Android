@@ -17,6 +17,44 @@ This repository contains full Android Studio source for the **GoConsoleOS** comp
 | 📱 **Account Portal** | `apps/account` | Account Center client: finds a console on Wi-Fi, opens the sign-in, devices, map, wallet, Game Pass subscriptions & gift cards in a WebView |
 | 🤖 **GoAI** | `apps/goai` | The GoAI AI assistant (Android 12–16): chat, weather, images, code, research, games, cities & GoStudios Cloud accounts in a hardened WebView |
 | ⌚ **Watch Companion** | `apps/watch` | Wear OS companion: discovers your console on Wi-Fi, shows connection status, Game Pass tier, game count — glanceable from your wrist |
+| ☁️ **GoConsoleOS Cloud** | `apps/cloudgaming` | Cloud gaming client: find your GoConsoleOS host on the LAN, connect with the 6-character pairing code shown on the console (or scan the QR in Remote Play), browse the remote game library and stream games — runs on Android phones, **Android TV and Google TV Streamer** (leanback launcher, TV banner, D-pad focus navigation) |
+
+### Google TV Streamer / Android TV
+
+`apps/cloudgaming` (package `com.gostudios.console.cloud`) ships as a **single universal APK** that works on phones, tablets, Android TV and the **Google TV Streamer** (Android 14/15):
+
+- `android.software.leanback` supported (not required) + `LEANBACK_LAUNCHER` intent filter — the app appears on the TV home screen
+- 320×180 TV banner (`res/drawable/tv_banner.png`), landscape-locked, no touchscreen requirement
+- Cleartext HTTP enabled so it can reach the console's LAN stream endpoint (`http://<host>:39101` / `:39210`)
+- D-pad / remote-friendly UI: focusable cards with visible focus rings, auto-start LAN scan on launch
+
+**Prebuilt APKs** live in [`dist/`](dist):
+
+| File | Purpose |
+|---|---|
+| `dist/GoConsoleOS-Cloud-2.2.0-google-tv-streamer.apk` | Signed release build for sideloading on Google TV Streamer |
+| `dist/GoConsoleOS-Cloud-2.2.0-google-tv-streamer-debug.apk` | Debug build for development |
+
+**Pairing / connecting to the console** (replaces the old cloud-server endpoint — there is no hosted cloud; the console on your USB drive *is* the server):
+
+1. Plug the GoConsoleOS USB into a PC, launch `GoConsoleOS.exe` (or `GoConsole.exe`) and open **Remote Play** (`M`). The right-hand panel shows a **QR code** and a **6-character code** (new codes every 10 minutes, or press *NEW CODE*).
+2. In the app on the phone / Google TV Streamer, either type the console IP + code and press **Connect**, or scan the QR with your phone camera — `goconsoleos://connect?...` opens the app, fills everything in and connects automatically (verified against `POST http://<console>:39210/api/pair/verify`).
+3. The library then loads from the console (`GET /api/games` on port **39210** — note this differs from the raw Link TCP port 39101).
+
+**Install on Google TV Streamer:**
+
+1. Enable *Developer options* → *USB debugging* / *Network debugging* (Settings → System → About → tap *Android TV OS build* 7×, then Developer options → Network debugging).
+2. Pair adb: `adb pair <ip>:<port>` then `adb connect <ip>:<port>`
+   or use *Downloader* / *Send files to TV* and open the APK directly.
+3. `adb install -r dist/GoConsoleOS-Cloud-2.2.0-google-tv-streamer.apk`
+4. Launch **GoConsoleOS Cloud** from the TV home screen (it shows up under Apps).
+
+**Build from source:**
+
+```bash
+./gradlew :apps:cloudgaming:assembleRelease
+# -> apps/cloudgaming/build/outputs/apk/release/cloudgaming-release.apk
+```
 
 The **GoConsoleOS Mobile** app features:
 
@@ -36,6 +74,8 @@ apps/touchscreen/    # GoConsoleOS USB Controller — touch gamepad app
 apps/account/        # GoConsoleOS Account Portal — WebView client
 apps/goai/           # GoAI assistant — chat + info in a WebView
 apps/watch/          # Watch Companion — Wear OS status + discovery
+apps/cloudgaming/    # GoConsoleOS Cloud — cloud gaming (phones, Android TV, Google TV Streamer)
+dist/                # Prebuilt APKs (Google TV Streamer release + debug)
 shared/              # SDK: discovery, LAN transport, models, input packer (zero third-party deps)
 docs/                # PROTOCOL.md, HOST.md
 .github/workflows/   # CI that builds all APKs on every push

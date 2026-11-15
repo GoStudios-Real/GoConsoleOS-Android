@@ -14,12 +14,15 @@ data class ConsoleHost(
     val version: String = "",
     val features: List<String> = emptyList(),
     val osLabel: String = "",
+    /** HTTP (ACC/API) port the console serves on. */
+    val apiPort: Int = 39210,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
         .put("name", name)
         .put("address", address)
         .put("port", port)
+        .put("apiPort", apiPort)
         .put("version", version)
         .put("features", JSONObject().put("arr", features).getJSONArray("arr"))
         .put("os", osLabel)
@@ -37,6 +40,7 @@ data class ConsoleHost(
                 version = obj.optString("version", ""),
                 features = feats,
                 osLabel = obj.optString("os", ""),
+                apiPort = obj.optInt("apiPort", 39210),
             )
         }
     }

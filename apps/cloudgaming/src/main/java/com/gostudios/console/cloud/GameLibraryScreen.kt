@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
@@ -31,6 +32,7 @@ fun GameLibraryScreen(
     onBack: () -> Unit,
     onGameLaunch: (GameInfo) -> Unit,
     onRefresh: () -> Unit,
+    onOpenDashboard: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -57,6 +59,17 @@ fun GameLibraryScreen(
                         imageVector = Icons.Default.ArrowBack,
                         contentDescription = "Back",
                     )
+                }
+            },
+            actions = {
+                if (onOpenDashboard != null) {
+                    IconButton(onClick = onOpenDashboard) {
+                        Icon(
+                            imageVector = Icons.Default.Cloud,
+                            contentDescription = "Console Dashboard",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
@@ -148,11 +161,13 @@ fun GameLibraryScreen(
 
 @Composable
 private fun GameCard(game: GameInfo, onClick: () -> Unit) {
+    val (focusSource, focusRing) = rememberFocusRing()
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(0.75f)
-            .clickable(onClick = onClick),
+            .then(focusRing)
+            .clickable(interactionSource = focusSource, indication = null, onClick = onClick),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
         ),
